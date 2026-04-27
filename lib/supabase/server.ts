@@ -1,7 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
-export async function createClient() {
+/**
+ * Server-side Supabase client (typed loosely as `any` for v0 — generate
+ * Database types via `supabase gen types` once the schema stabilizes).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function createClient(): Promise<any> {
   const cookieStore = await cookies();
 
   return createServerClient(

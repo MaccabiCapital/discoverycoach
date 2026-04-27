@@ -1,0 +1,68 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+export default async function HomePage() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { data: playbook } = await supabase
+    .from("playbooks")
+    .select("offer, icp, top_objections")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!playbook?.offer || !playbook?.icp) redirect("/onboarding");
+
+  type PersonaRow = {
+    id: string;
+    slug: string;
+    name: string;
+    tagline: string;
+    description: string;
+  };
+  const { data } = await supabase
+    .from("personas")
+    .select("id, slug, name, tagline, description")
+    .eq("is_generic", true)
+    .order("slug");
+  const personas: PersonaRow[] = (data ?? []) as PersonaRow[];
+
+  return (
+    <div>
+      <div className="mb-8">
+        <h1 className="text-2xl font-semibold tracking-tight">Practice a discovery call</h1>
+        <p className="text-neutral-400 text-sm mt-1">
+          Pick a prospect. Run a 15-minute discovery. Get scored after.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {personas.map((p) => (
+          <Link
+            key={p.id}
+            href={`/practice/${p.slug}`}
+            className="group rounded-xl border border-neutral-800 bg-neutral-900 hover:border-neutral-700 hover:bg-neutral-900/60 transition p-5"
+          >
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="font-medium tracking-tight">{p.name}</h2>
+              <span className="text-xs text-neutral-500 group-hover:text-neutral-300">Start →</span>
+            </div>
+            <p className="text-sm text-neutral-300 mt-2">{p.tagline}</p>
+            <p className="text-xs text-neutral-500 mt-3 leading-relaxed">{p.description}</p>
+          </Link>
+        ))}
+      </div>
+
+      <div className="mt-10 rounded-lg border border-neutral-900 bg-neutral-950 p-4 text-xs text-neutral-500">
+        <span className="text-neutral-300">Your offer:</span> {playbook.offer}{" "}
+        <Link href="/onboarding" className="ml-2 text-neutral-300 hover:text-white underline-offset-2 hover:underline">
+          Edit playbook
+        </Link>
+      </div>
+    </div>
+  );
+}
