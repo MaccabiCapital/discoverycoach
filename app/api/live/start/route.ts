@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { admin } from "@/lib/supabase/admin";
 import { createBot } from "@/lib/recall/server";
+import { checkAndCountUsage } from "@/lib/billing/limits";
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
@@ -9,6 +10,20 @@ export async function POST(req: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  const gate = await checkAndCountUsage(user.id);
+  if (!gate.ok) {
+    return NextResponse.json(
+      {
+        error: "over_limit",
+        message: `You've used your ${gate.limit} ${gate.tier} calls this month. Upgrade to keep coaching.`,
+        tier: gate.tier,
+        used: gate.usedThisMonth,
+        limit: gate.limit,
+      },
+      { status: 402 },
+    );
+  }
 
   const { meeting_url, mode, your_name } = (await req.json()) as {
     meeting_url?: string;

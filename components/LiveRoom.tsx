@@ -84,6 +84,10 @@ export default function LiveRoom() {
           your_name: yourName.trim(),
         }),
       });
+      if (res.status === 402) {
+        router.push("/billing?status=cancel");
+        return;
+      }
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
         throw new Error(j.error || `Start failed (${res.status})`);

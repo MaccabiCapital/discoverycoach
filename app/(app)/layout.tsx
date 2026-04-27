@@ -22,6 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <Link href="/live" className="hover:text-neutral-100">Live call</Link>
             <Link href="/history" className="hover:text-neutral-100">History</Link>
             <Link href="/onboarding" className="hover:text-neutral-100">Playbook</Link>
+            <Link href="/billing" className="hover:text-neutral-100">Billing</Link>
             <SignOutButton />
           </nav>
         </div>

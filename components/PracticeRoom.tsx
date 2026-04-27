@@ -100,6 +100,10 @@ export default function PracticeRoom({ persona }: { persona: Persona }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ persona_slug: persona.slug }),
       });
+      if (res.status === 402) {
+        router.push("/billing?status=cancel");
+        return;
+      }
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
         throw new Error(j.error || `Start failed (${res.status})`);
