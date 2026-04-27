@@ -57,7 +57,26 @@ export default async function HomePage() {
         ))}
       </div>
 
-      <div className="mt-10 rounded-lg border border-neutral-900 bg-neutral-950 p-4 text-xs text-neutral-500">
+      <div className="mt-10">
+        <h2 className="text-lg font-medium tracking-tight">Or coach a real call</h2>
+        <p className="text-neutral-400 text-sm mt-1">
+          Send our bot into a Zoom, Meet, or Teams call. Get the same sidebar coaching and scored breakdown on a real prospect.
+        </p>
+        <Link
+          href="/live"
+          className="group mt-3 block rounded-xl border border-neutral-800 bg-neutral-900 hover:border-neutral-700 hover:bg-neutral-900/60 transition p-5"
+        >
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="font-medium tracking-tight">Start a live or recap session →</span>
+            <span className="text-xs text-neutral-500 group-hover:text-neutral-300">Paste meeting URL</span>
+          </div>
+          <p className="text-xs text-neutral-500 mt-2 leading-relaxed">
+            Live coach (sidebar during the call) or recap-only (just score me after).
+          </p>
+        </Link>
+      </div>
+
+      <div className="mt-8 rounded-lg border border-neutral-900 bg-neutral-950 p-4 text-xs text-neutral-500">
         <span className="text-neutral-300">Your offer:</span> {playbook.offer}{" "}
         <Link href="/onboarding" className="ml-2 text-neutral-300 hover:text-white underline-offset-2 hover:underline">
           Edit playbook
