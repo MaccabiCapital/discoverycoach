@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import GeneratePersonaButton from "@/components/GeneratePersonaButton";
 
 type ScoreRow = {
   phase_coverage: Record<string, { score: number; notes: string }>;
@@ -48,6 +49,21 @@ export default async function ResultsPage({
     .maybeSingle();
   const score = scoreData as ScoreRow | null;
 
+  // A transcript is required for persona generation
+  const { data: transcriptRow } = await supabase
+    .from("transcripts")
+    .select("sim_id")
+    .eq("sim_id", id)
+    .maybeSingle();
+  const hasTranscript = !!transcriptRow;
+
+  const { data: existingPersona } = await supabase
+    .from("personas")
+    .select("slug, name")
+    .eq("source_sim_id", id)
+    .eq("owner_id", user.id)
+    .maybeSingle();
+
   const dur =
     typeof sim.duration_seconds === "number" && sim.duration_seconds > 0
       ? `${Math.floor(sim.duration_seconds / 60)}m ${sim.duration_seconds % 60}s`
@@ -78,6 +94,23 @@ export default async function ResultsPage({
           <DealSummary summary={score.deal_summary} />
           <FixNextTime items={score.fix_next_time} />
         </>
+      )}
+
+      {hasTranscript && (
+        <div className="rounded-xl border border-neutral-800 bg-neutral-900 p-6">
+          <h2 className="font-medium tracking-tight">Train against this prospect again</h2>
+          <p className="text-sm text-neutral-400 mt-1">
+            Generate a custom practice persona from this call. The next time you face this archetype, you&apos;ll be ready.
+          </p>
+          <div className="mt-4">
+            <GeneratePersonaButton
+              simId={id}
+              alreadyGenerated={!!existingPersona}
+              generatedSlug={(existingPersona as { slug: string; name: string } | null)?.slug ?? null}
+              generatedName={(existingPersona as { slug: string; name: string } | null)?.name ?? null}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

@@ -31,6 +31,14 @@ export default async function HomePage() {
     .order("slug");
   const personas: PersonaRow[] = (data ?? []) as PersonaRow[];
 
+  const { data: customData } = await supabase
+    .from("personas")
+    .select("id, slug, name, tagline, description")
+    .eq("is_generic", false)
+    .eq("owner_id", user.id)
+    .order("created_at", { ascending: false });
+  const customPersonas: PersonaRow[] = (customData ?? []) as PersonaRow[];
+
   return (
     <div>
       <div className="mb-8">
@@ -56,6 +64,31 @@ export default async function HomePage() {
           </Link>
         ))}
       </div>
+
+      {customPersonas.length > 0 && (
+        <div className="mt-10">
+          <h2 className="text-lg font-medium tracking-tight">Your custom personas</h2>
+          <p className="text-neutral-400 text-sm mt-1">
+            Generated from your past calls. Practice against the prospects you keep losing to.
+          </p>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {customPersonas.map((p) => (
+              <Link
+                key={p.id}
+                href={`/practice/${p.slug}`}
+                className="group rounded-xl border border-neutral-800 bg-neutral-900 hover:border-neutral-700 hover:bg-neutral-900/60 transition p-5"
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <h3 className="font-medium tracking-tight">{p.name}</h3>
+                  <span className="text-xs text-neutral-500 group-hover:text-neutral-300">Start →</span>
+                </div>
+                <p className="text-sm text-neutral-300 mt-2">{p.tagline}</p>
+                <p className="text-xs text-neutral-500 mt-3 leading-relaxed">{p.description}</p>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="mt-10">
         <h2 className="text-lg font-medium tracking-tight">Or coach a real call</h2>
