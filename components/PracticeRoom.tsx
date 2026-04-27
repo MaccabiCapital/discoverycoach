@@ -16,32 +16,83 @@ type TranscriptTurn = { role: "agent" | "user"; content: string };
 
 type CallState = "idle" | "starting" | "live" | "ending" | "ended" | "error";
 
+const COACH_INTERVAL_MS = 6000;
+const COACH_MIN_TURNS = 2;
+
 export default function PracticeRoom({ persona }: { persona: Persona }) {
   const router = useRouter();
   const clientRef = useRef<RetellWebClient | null>(null);
   const simIdRef = useRef<string | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const transcriptRef = useRef<TranscriptTurn[]>([]);
+  const coachIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const coachInFlightRef = useRef(false);
+  const lastCoachLenRef = useRef(0);
 
   const [state, setState] = useState<CallState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<TranscriptTurn[]>([]);
   const [agentTalking, setAgentTalking] = useState(false);
+  const [coachText, setCoachText] = useState<string>("");
+  const [coachLoading, setCoachLoading] = useState(false);
 
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [transcript]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       clientRef.current?.stopCall();
+      stopCoachLoop();
     };
   }, []);
+
+  const startCoachLoop = () => {
+    if (coachIntervalRef.current) return;
+    coachIntervalRef.current = setInterval(async () => {
+      if (coachInFlightRef.current) return;
+      const turns = transcriptRef.current;
+      if (turns.length < COACH_MIN_TURNS) return;
+      if (turns.length === lastCoachLenRef.current) return;
+      const sim_id = simIdRef.current;
+      if (!sim_id) return;
+
+      coachInFlightRef.current = true;
+      setCoachLoading(true);
+      try {
+        const res = await fetch("/api/practice/coach", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sim_id, transcript: turns }),
+        });
+        if (res.ok) {
+          const j = (await res.json()) as { text?: string };
+          if (j.text) setCoachText(j.text);
+          lastCoachLenRef.current = turns.length;
+        }
+      } catch {
+        // best effort; loop continues
+      } finally {
+        coachInFlightRef.current = false;
+        setCoachLoading(false);
+      }
+    }, COACH_INTERVAL_MS);
+  };
+
+  const stopCoachLoop = () => {
+    if (coachIntervalRef.current) {
+      clearInterval(coachIntervalRef.current);
+      coachIntervalRef.current = null;
+    }
+  };
 
   const start = async () => {
     setState("starting");
     setError(null);
     setTranscript([]);
+    transcriptRef.current = [];
+    setCoachText("");
+    lastCoachLenRef.current = 0;
 
     try {
       const res = await fetch("/api/practice/start", {
@@ -62,9 +113,13 @@ export default function PracticeRoom({ persona }: { persona: Persona }) {
       const client = new RetellWebClient();
       clientRef.current = client;
 
-      client.on("call_started", () => setState("live"));
+      client.on("call_started", () => {
+        setState("live");
+        startCoachLoop();
+      });
       client.on("call_ended", () => {
-        setState("ended");
+        stopCoachLoop();
+        setState("ending");
         endSim();
       });
       client.on("agent_start_talking", () => setAgentTalking(true));
@@ -72,12 +127,16 @@ export default function PracticeRoom({ persona }: { persona: Persona }) {
       client.on(
         "update",
         (update: { transcript?: { role: "agent" | "user"; content: string }[] }) => {
-          if (update.transcript) setTranscript([...update.transcript]);
+          if (update.transcript) {
+            transcriptRef.current = [...update.transcript];
+            setTranscript(transcriptRef.current);
+          }
         },
       );
       client.on("error", (err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);
         setError(msg);
+        stopCoachLoop();
         setState("error");
         endSim();
       });
@@ -92,8 +151,8 @@ export default function PracticeRoom({ persona }: { persona: Persona }) {
 
   const stop = async () => {
     setState("ending");
+    stopCoachLoop();
     await clientRef.current?.stopCall();
-    // call_ended event will fire and trigger endSim
   };
 
   const endSim = async () => {
@@ -107,9 +166,13 @@ export default function PracticeRoom({ persona }: { persona: Persona }) {
         body: JSON.stringify({ sim_id: id }),
       });
     } catch {
-      // best-effort; webhook will reconcile in v0.next
+      // best-effort
     }
+    setState("ended");
+    router.push(`/results/${id}`);
   };
+
+  const prospectFirstName = firstName(persona.name);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
@@ -127,7 +190,7 @@ export default function PracticeRoom({ persona }: { persona: Persona }) {
             <div className="text-sm text-neutral-400 leading-relaxed">
               <p>{persona.description}</p>
               <p className="mt-3 text-neutral-500">
-                When you click Start, your mic will activate and {firstName(persona.name)} will pick up.
+                When you click Start, your mic will activate and {prospectFirstName} will pick up.
               </p>
             </div>
           )}
@@ -144,7 +207,7 @@ export default function PracticeRoom({ persona }: { persona: Persona }) {
                 {t.content}
               </div>
               <div className="text-[10px] text-neutral-600 mt-0.5">
-                {t.role === "user" ? "You" : firstName(persona.name)}
+                {t.role === "user" ? "You" : prospectFirstName}
               </div>
             </div>
           ))}
@@ -158,12 +221,12 @@ export default function PracticeRoom({ persona }: { persona: Persona }) {
         </div>
 
         <footer className="px-6 py-4 border-t border-neutral-800 flex items-center gap-3">
-          {state === "idle" || state === "ended" || state === "error" ? (
+          {state === "idle" || state === "error" ? (
             <button
               onClick={start}
               className="rounded-lg bg-white text-neutral-950 px-4 py-2 text-sm font-medium hover:bg-neutral-200 transition"
             >
-              {state === "ended" ? "Start another sim" : "Start"}
+              Start
             </button>
           ) : (
             <button
@@ -171,26 +234,32 @@ export default function PracticeRoom({ persona }: { persona: Persona }) {
               disabled={state !== "live"}
               className="rounded-lg bg-red-600 text-white px-4 py-2 text-sm font-medium hover:bg-red-500 disabled:opacity-50 transition"
             >
-              {state === "ending" ? "Ending…" : "End call"}
-            </button>
-          )}
-
-          {state === "ended" && (
-            <button
-              onClick={() => router.push("/history")}
-              className="text-sm text-neutral-400 hover:text-neutral-100"
-            >
-              View history →
+              {state === "ending" || state === "ended" ? "Wrapping up…" : "End call"}
             </button>
           )}
         </footer>
       </section>
 
-      <aside className="rounded-2xl border border-neutral-800 bg-neutral-900 p-5 lg:sticky lg:top-20 self-start">
-        <div className="text-xs uppercase tracking-wider text-neutral-500">Live coach</div>
-        <p className="text-sm text-neutral-400 mt-3 leading-relaxed">
-          The live sidebar coach lights up here once the call is going. Wiring it in next commit — for now you can run the call and review the transcript.
-        </p>
+      <aside className="rounded-2xl border border-neutral-800 bg-neutral-900 p-5 lg:sticky lg:top-20 self-start min-h-[200px]">
+        <div className="flex items-center justify-between">
+          <div className="text-xs uppercase tracking-wider text-neutral-500">Live coach</div>
+          {coachLoading && (
+            <div className="text-[10px] text-neutral-500 animate-pulse">thinking…</div>
+          )}
+        </div>
+        {state === "idle" || state === "error" ? (
+          <p className="text-sm text-neutral-400 mt-3 leading-relaxed">
+            Once the call is going, you&apos;ll get the next-best question, signal flags, and a running deal summary here every few seconds.
+          </p>
+        ) : coachText ? (
+          <pre className="text-sm text-neutral-200 mt-3 leading-relaxed whitespace-pre-wrap font-sans">
+            {coachText}
+          </pre>
+        ) : (
+          <p className="text-sm text-neutral-500 mt-3 leading-relaxed">
+            Listening for the first exchange…
+          </p>
+        )}
       </aside>
     </div>
   );
@@ -213,7 +282,5 @@ function StateBadge({ state, agentTalking }: { state: CallState; agentTalking: b
     error: { label: "Error", cls: "bg-red-900/40 text-red-200" },
   };
   const m = map[state];
-  return (
-    <span className={`text-[11px] px-2 py-1 rounded-full ${m.cls}`}>{m.label}</span>
-  );
+  return <span className={`text-[11px] px-2 py-1 rounded-full ${m.cls}`}>{m.label}</span>;
 }
